@@ -8,6 +8,7 @@
 <title>ESP32 - Monitor ambiental</title>
 
 <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
 <style>
 * {
@@ -28,9 +29,9 @@ body {
 
 .container {
     width: 100%;
-    max-width: 430px;
+    max-width: 650px;
     background: #1d293b;
-    padding: 28px;
+    padding: 25px;
     border-radius: 18px;
     text-align: center;
     box-shadow: 0 10px 35px rgba(0,0,0,0.3);
@@ -59,20 +60,23 @@ input {
 }
 
 button {
-    width: 100%;
-    padding: 14px;
-    margin-top: 12px;
+    padding: 12px;
     border: none;
     border-radius: 8px;
     background: #2585e8;
     color: white;
-    font-size: 16px;
+    font-size: 14px;
     font-weight: bold;
     cursor: pointer;
 }
 
 button:hover {
     background: #1672d0;
+}
+
+#login button {
+    width: 100%;
+    margin-top: 12px;
 }
 
 #dashboard {
@@ -119,13 +123,48 @@ button:hover {
     color: #aab8ca;
 }
 
-.last-update {
-    color: #aab8ca;
-    font-size: 12px;
+.chart-container {
+    background: #26364d;
+    border-radius: 14px;
+    padding: 18px;
     margin-top: 25px;
 }
 
+.chart-title {
+    font-size: 17px;
+    font-weight: bold;
+    margin-bottom: 18px;
+}
+
+.chart-controls {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 15px;
+}
+
+.chart-controls button {
+    flex: 1;
+    background: #40516a;
+}
+
+.chart-controls button.active {
+    background: #2585e8;
+}
+
+.chart-area {
+    position: relative;
+    height: 280px;
+    width: 100%;
+}
+
+.last-update {
+    color: #aab8ca;
+    font-size: 12px;
+    margin-top: 20px;
+}
+
 .logout {
+    width: 100%;
     background: #46556b;
     margin-top: 25px;
 }
@@ -134,6 +173,16 @@ button:hover {
     color: #ff7777;
     font-size: 13px;
     margin-top: 12px;
+}
+
+@media(max-width: 400px) {
+    .reading-value {
+        font-size: 25px;
+    }
+
+    .container {
+        padding: 18px;
+    }
 }
 </style>
 </head>
@@ -151,71 +200,80 @@ button:hover {
             ESP32 - Sensor AM2302
         </div>
 
-        <input
-            type="text"
-            id="username"
-            placeholder="Usuario"
-            autocomplete="username"
-        >
+        <input type="text" id="username"
+               placeholder="Usuario">
 
-        <input
-            type="password"
-            id="password"
-            placeholder="Contraseña"
-            autocomplete="current-password"
-        >
+        <input type="password" id="password"
+               placeholder="Contraseña">
 
-        <button onclick="loginUser()">
-            Entrar
-        </button>
+        <button onclick="loginUser()">Entrar</button>
 
         <div id="loginError" class="error"></div>
 
     </div>
 
-    <!-- PANEL DE MEDICIONES -->
+    <!-- PANEL -->
     <div id="dashboard">
 
         <h1>Monitor ambiental</h1>
 
-        <div class="subtitle">
-            Sensor AM2302
-        </div>
+        <div class="subtitle">Sensor AM2302</div>
 
         <div id="connectionStatus" class="status">
             Conectando...
         </div>
 
+        <!-- MEDICIONES -->
         <div class="readings">
 
             <div class="reading">
-
                 <div class="reading-icon">🌡️</div>
-
-                <div class="reading-label">
-                    Temperatura
-                </div>
-
+                <div class="reading-label">Temperatura</div>
                 <div class="reading-value">
                     <span id="temperature">--.-</span>
                     <span class="unit">°C</span>
                 </div>
-
             </div>
 
             <div class="reading">
-
                 <div class="reading-icon">💧</div>
-
-                <div class="reading-label">
-                    Humedad
-                </div>
-
+                <div class="reading-label">Humedad</div>
                 <div class="reading-value">
                     <span id="humidity">--.-</span>
                     <span class="unit">%</span>
                 </div>
+            </div>
 
+        </div>
+
+        <!-- GRAFICA -->
+        <div class="chart-container">
+
+            <div class="chart-title">
+                Historial de mediciones
+            </div>
+
+            <div class="chart-controls">
+
+                <button id="btnBoth" class="active"
+                        onclick="changeChart('both')">
+                    Ambas
+                </button>
+
+                <button id="btnTemp"
+                        onclick="changeChart('temp')">
+                    Temperatura
+                </button>
+
+                <button id="btnHumidity"
+                        onclick="changeChart('humidity')">
+                    Humedad
+                </button>
+
+            </div>
+
+            <div class="chart-area">
+                <canvas id="sensorChart"></canvas>
             </div>
 
         </div>
@@ -240,15 +298,21 @@ const mqttUrl = "wss://broker.freemqtt.com:8084/mqtt";
 const mqttUser = "freemqtt";
 const mqttPassword = "public";
 
-// TOPICO DEL SENSOR
 const topicSensor =
     "prueba/esp32/7f3a9c2d1b84/sensor";
 
-// CREDENCIALES INTRODUCIDAS POR EL USUARIO
+// VARIABLES
 let enteredUsername = "";
 let enteredPassword = "";
 
 let client = null;
+let sensorChart = null;
+
+let labels = [];
+let temperatures = [];
+let humidities = [];
+
+let chartMode = "both";
 
 
 // INICIAR SESION
@@ -274,7 +338,179 @@ function loginUser() {
     document.getElementById("login").style.display = "none";
     document.getElementById("dashboard").style.display = "block";
 
+    createChart();
     connectMQTT();
+}
+
+
+// CREAR GRAFICA
+function createChart() {
+
+    const ctx = document.getElementById("sensorChart");
+
+    if (sensorChart) {
+        sensorChart.destroy();
+    }
+
+    sensorChart = new Chart(ctx, {
+
+        type: "line",
+
+        data: {
+
+            labels: labels,
+
+            datasets: [
+
+                {
+                    label: "Temperatura (°C)",
+                    data: temperatures,
+                    borderColor: "#ff914d",
+                    backgroundColor: "rgba(255,145,77,0.15)",
+                    borderWidth: 2,
+                    pointRadius: 2,
+                    tension: 0.3,
+                    yAxisID: "y"
+                },
+
+                {
+                    label: "Humedad (%)",
+                    data: humidities,
+                    borderColor: "#38a9ff",
+                    backgroundColor: "rgba(56,169,255,0.15)",
+                    borderWidth: 2,
+                    pointRadius: 2,
+                    tension: 0.3,
+                    yAxisID: "y1"
+                }
+
+            ]
+
+        },
+
+        options: {
+
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+
+            interaction: {
+                mode: "index",
+                intersect: false
+            },
+
+            plugins: {
+
+                legend: {
+                    labels: {
+                        color: "white"
+                    }
+                }
+
+            },
+
+            scales: {
+
+                x: {
+                    ticks: {
+                        color: "#aab8ca",
+                        maxTicksLimit: 7
+                    },
+                    grid: {
+                        color: "rgba(255,255,255,0.08)"
+                    }
+                },
+
+                y: {
+                    type: "linear",
+                    position: "left",
+                    ticks: {
+                        color: "#ff914d"
+                    },
+                    grid: {
+                        color: "rgba(255,255,255,0.08)"
+                    },
+                    title: {
+                        display: true,
+                        text: "°C",
+                        color: "#ff914d"
+                    }
+                },
+
+                y1: {
+                    type: "linear",
+                    position: "right",
+                    ticks: {
+                        color: "#38a9ff"
+                    },
+                    grid: {
+                        drawOnChartArea: false
+                    },
+                    title: {
+                        display: true,
+                        text: "%",
+                        color: "#38a9ff"
+                    }
+                }
+
+            }
+
+        }
+
+    });
+
+}
+
+
+// CAMBIAR VISTA DE GRAFICA
+function changeChart(mode) {
+
+    chartMode = mode;
+
+    document.getElementById("btnBoth").classList.toggle(
+        "active", mode === "both"
+    );
+
+    document.getElementById("btnTemp").classList.toggle(
+        "active", mode === "temp"
+    );
+
+    document.getElementById("btnHumidity").classList.toggle(
+        "active", mode === "humidity"
+    );
+
+    sensorChart.data.datasets[0].hidden =
+        mode === "humidity";
+
+    sensorChart.data.datasets[1].hidden =
+        mode === "temp";
+
+    sensorChart.update();
+
+}
+
+
+// AÑADIR MEDICION A LA GRAFICA
+function addMeasurement(temp, hum) {
+
+    const now = new Date();
+
+    labels.push(now.toLocaleTimeString("es-ES"));
+
+    temperatures.push(temp);
+    humidities.push(hum);
+
+    // Mantener las ultimas 120 mediciones
+    if (labels.length > 120) {
+
+        labels.shift();
+        temperatures.shift();
+        humidities.shift();
+
+    }
+
+    sensorChart.update();
+
 }
 
 
@@ -285,12 +521,17 @@ function connectMQTT() {
         "Conectando al servidor...";
 
     client = mqtt.connect(mqttUrl, {
+
         username: mqttUser,
         password: mqttPassword,
-        clientId: "WEB-" + Math.random().toString(16).substring(2, 10),
+
+        clientId: "WEB-" +
+            Math.random().toString(16).substring(2, 10),
+
         clean: true,
         connectTimeout: 10000,
         reconnectPeriod: 3000
+
     });
 
     client.on("connect", function() {
@@ -317,11 +558,14 @@ function connectMQTT() {
                 return;
             }
 
+            const temp = data.temperature;
+            const hum = data.humidity;
+
             document.getElementById("temperature").textContent =
-                data.temperature.toFixed(1);
+                temp.toFixed(1);
 
             document.getElementById("humidity").textContent =
-                data.humidity.toFixed(1);
+                hum.toFixed(1);
 
             document.getElementById("connectionStatus").textContent =
                 "Recibiendo datos del sensor";
@@ -329,6 +573,8 @@ function connectMQTT() {
             document.getElementById("lastUpdate").textContent =
                 "Última actualización: " +
                 new Date().toLocaleTimeString("es-ES");
+
+            addMeasurement(temp, hum);
 
         } catch (error) {
 
@@ -372,8 +618,17 @@ function logoutUser() {
         client = null;
     }
 
+    if (sensorChart) {
+        sensorChart.destroy();
+        sensorChart = null;
+    }
+
     enteredUsername = "";
     enteredPassword = "";
+
+    labels = [];
+    temperatures = [];
+    humidities = [];
 
     document.getElementById("username").value = "";
     document.getElementById("password").value = "";
