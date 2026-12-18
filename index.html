@@ -3,411 +3,386 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ESP32 Remote</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>ESP32 - Monitor ambiental</title>
 
 <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
 
 <style>
-body {
-  font-family: Arial, sans-serif;
-  background: #101827;
-  color: white;
-  text-align: center;
-  padding: 25px;
+* {
+    box-sizing: border-box;
 }
 
-.panel {
-  max-width: 400px;
-  margin: 35px auto;
-  padding: 25px;
-  background: #1e293b;
-  border-radius: 18px;
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #101827;
+    color: white;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+}
+
+.container {
+    width: 100%;
+    max-width: 430px;
+    background: #1d293b;
+    padding: 28px;
+    border-radius: 18px;
+    text-align: center;
+    box-shadow: 0 10px 35px rgba(0,0,0,0.3);
+}
+
+h1 {
+    margin-top: 0;
+    font-size: 25px;
+}
+
+.subtitle {
+    color: #aab8ca;
+    font-size: 14px;
+    margin-bottom: 25px;
 }
 
 input {
-  box-sizing: border-box;
-  width: 90%;
-  padding: 13px;
-  margin: 8px 0;
-  border: 1px solid #475569;
-  border-radius: 8px;
-  font-size: 16px;
+    width: 100%;
+    padding: 14px;
+    margin: 8px 0;
+    border: 1px solid #40516a;
+    border-radius: 8px;
+    background: #101827;
+    color: white;
+    font-size: 16px;
 }
 
 button {
-  width: 45%;
-  padding: 18px 5px;
-  margin: 5px;
-  border: none;
-  border-radius: 10px;
-  font-size: 17px;
-  font-weight: bold;
-  color: white;
-  cursor: pointer;
+    width: 100%;
+    padding: 14px;
+    margin-top: 12px;
+    border: none;
+    border-radius: 8px;
+    background: #2585e8;
+    color: white;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
 }
 
-.login-button {
-  width: 90%;
-  background: #2563eb;
+button:hover {
+    background: #1672d0;
 }
 
-.logout-button {
-  width: auto;
-  padding: 10px 16px;
-  background: #475569;
-  font-size: 14px;
+#dashboard {
+    display: none;
 }
 
-.on { background: #16a34a; }
-.off { background: #dc2626; }
-
-button:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
+.status {
+    margin: 18px 0;
+    color: #f0b84b;
+    font-size: 14px;
 }
 
-#status {
-  margin: 20px;
-  font-size: 18px;
+.readings {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: 25px;
 }
 
-#connection {
-  color: orange;
+.reading {
+    background: #26364d;
+    border-radius: 14px;
+    padding: 22px 10px;
 }
 
-#error {
-  color: #f87171;
-  min-height: 22px;
+.reading-icon {
+    font-size: 32px;
 }
 
-.hidden {
-  display: none;
+.reading-label {
+    color: #aab8ca;
+    font-size: 14px;
+    margin-top: 12px;
+}
+
+.reading-value {
+    font-size: 30px;
+    font-weight: bold;
+    margin-top: 12px;
+}
+
+.unit {
+    font-size: 16px;
+    color: #aab8ca;
+}
+
+.last-update {
+    color: #aab8ca;
+    font-size: 12px;
+    margin-top: 25px;
+}
+
+.logout {
+    background: #46556b;
+    margin-top: 25px;
+}
+
+.error {
+    color: #ff7777;
+    font-size: 13px;
+    margin-top: 12px;
 }
 </style>
 </head>
 
 <body>
 
-<h2>ESP32 REMOTE CONTROL</h2>
+<div class="container">
 
-<!-- PANTALLA DE ACCESO -->
-<div class="panel" id="loginPanel">
+    <!-- LOGIN -->
+    <div id="login">
 
-  <h3>Iniciar sesión</h3>
+        <h1>Monitor ambiental</h1>
 
-  <form id="loginForm">
+        <div class="subtitle">
+            ESP32 - Sensor AM2302
+        </div>
 
-    <input
-      id="username"
-      type="text"
-      placeholder="Usuario"
-      autocomplete="username"
-      required
-    >
+        <input
+            type="text"
+            id="username"
+            placeholder="Usuario"
+            autocomplete="username"
+        >
 
-    <input
-      id="password"
-      type="password"
-      placeholder="Contraseña"
-      autocomplete="current-password"
-      required
-    >
+        <input
+            type="password"
+            id="password"
+            placeholder="Contraseña"
+            autocomplete="current-password"
+        >
 
-    <button class="login-button" type="submit">
-      ENTRAR
-    </button>
+        <button onclick="loginUser()">
+            Entrar
+        </button>
 
-  </form>
+        <div id="loginError" class="error"></div>
 
-  <div id="error"></div>
+    </div>
 
-</div>
+    <!-- PANEL DE MEDICIONES -->
+    <div id="dashboard">
 
-<!-- PANEL DE CONTROL -->
-<div class="panel hidden" id="controlPanel">
+        <h1>Monitor ambiental</h1>
 
-  <button class="logout-button" id="logoutButton">
-    CERRAR SESIÓN
-  </button>
+        <div class="subtitle">
+            Sensor AM2302
+        </div>
 
-  <h3>Conexión MQTT</h3>
+        <div id="connectionStatus" class="status">
+            Conectando...
+        </div>
 
-  <div id="connection">Conectando...</div>
+        <div class="readings">
 
-  <hr>
+            <div class="reading">
 
-  <h3>RELÉ 1</h3>
+                <div class="reading-icon">🌡️</div>
 
-  <div id="status">Estado desconocido</div>
+                <div class="reading-label">
+                    Temperatura
+                </div>
 
-  <button
-    class="on"
-    id="btnOn"
-    disabled
-    onclick="sendCommand('ON')"
-  >
-    ENCENDER
-  </button>
+                <div class="reading-value">
+                    <span id="temperature">--.-</span>
+                    <span class="unit">°C</span>
+                </div>
 
-  <button
-    class="off"
-    id="btnOff"
-    disabled
-    onclick="sendCommand('OFF')"
-  >
-    APAGAR
-  </button>
+            </div>
+
+            <div class="reading">
+
+                <div class="reading-icon">💧</div>
+
+                <div class="reading-label">
+                    Humedad
+                </div>
+
+                <div class="reading-value">
+                    <span id="humidity">--.-</span>
+                    <span class="unit">%</span>
+                </div>
+
+            </div>
+
+        </div>
+
+        <div id="lastUpdate" class="last-update">
+            Esperando primera medición...
+        </div>
+
+        <button class="logout" onclick="logoutUser()">
+            Cerrar sesión
+        </button>
+
+    </div>
 
 </div>
 
 <script>
 
-// ==================================
-// CREDENCIALES INTRODUCIDAS
-// ==================================
+// MQTT
+const mqttUrl = "wss://broker.freemqtt.com:8084/mqtt";
 
+const mqttUser = "freemqtt";
+const mqttPassword = "public";
+
+// TOPICO DEL SENSOR
+const topicSensor =
+    "prueba/esp32/7f3a9c2d1b84/sensor";
+
+// CREDENCIALES INTRODUCIDAS POR EL USUARIO
 let enteredUsername = "";
 let enteredPassword = "";
 
-// ==================================
-// CONFIGURACION MQTT
-// ==================================
-
-const broker = "wss://broker.freemqtt.com:8084/mqtt";
-
-const topicCmd =
-"prueba/esp32/7f3a9c2d1b84/cmd";
-
-const topicStatus =
-"prueba/esp32/7f3a9c2d1b84/status";
-
 let client = null;
 
-// ==================================
-// ELEMENTOS HTML
-// ==================================
 
-const loginPanel =
-document.getElementById("loginPanel");
+// INICIAR SESION
+function loginUser() {
 
-const controlPanel =
-document.getElementById("controlPanel");
+    const username =
+        document.getElementById("username").value.trim();
 
-const loginForm =
-document.getElementById("loginForm");
+    const password =
+        document.getElementById("password").value;
 
-const error =
-document.getElementById("error");
+    if (!username || !password) {
 
-const connection =
-document.getElementById("connection");
+        document.getElementById("loginError").textContent =
+            "Introduce usuario y contraseña";
 
-const status =
-document.getElementById("status");
-
-const btnOn =
-document.getElementById("btnOn");
-
-const btnOff =
-document.getElementById("btnOff");
-
-// ==================================
-// INICIO DE SESION
-// ==================================
-
-loginForm.addEventListener("submit", function(event) {
-
-  event.preventDefault();
-
-  const username =
-    document.getElementById("username").value;
-
-  const password =
-    document.getElementById("password").value;
-
-  if (username.trim() !== "" && password !== "") {
-
-    // Guardar temporalmente las credenciales
-    enteredUsername = username.trim();
-    enteredPassword = password;
-
-    error.textContent = "";
-
-    // Mostrar panel de control
-    loginPanel.classList.add("hidden");
-    controlPanel.classList.remove("hidden");
-
-    // Conectar MQTT
-    connectMQTT();
-
-  } else {
-
-    error.textContent =
-      "Introduce usuario y contraseña";
-
-  }
-
-});
-
-// ==================================
-// CERRAR SESION
-// ==================================
-
-document.getElementById("logoutButton")
-.addEventListener("click", function() {
-
-  // Desconectar MQTT
-  if (client) {
-    client.end(true);
-    client = null;
-  }
-
-  // Borrar credenciales
-  enteredUsername = "";
-  enteredPassword = "";
-
-  // Bloquear botones
-  btnOn.disabled = true;
-  btnOff.disabled = true;
-
-  connection.textContent = "Desconectado";
-  connection.style.color = "orange";
-
-  status.textContent = "Estado desconocido";
-
-  // Volver al inicio de sesión
-  controlPanel.classList.add("hidden");
-  loginPanel.classList.remove("hidden");
-
-  loginForm.reset();
-
-  error.textContent = "";
-
-});
-
-// ==================================
-// CONEXION MQTT
-// ==================================
-
-function connectMQTT() {
-
-  connection.textContent = "Conectando...";
-  connection.style.color = "orange";
-
-  client = mqtt.connect(broker, {
-
-    username: "freemqtt",
-    password: "public",
-
-    clientId:
-      "WEB-" +
-      Math.random().toString(16).substring(2),
-
-    reconnectPeriod: 3000,
-    connectTimeout: 10000
-
-  });
-
-  client.on("connect", function() {
-
-    connection.textContent = "Conectado";
-    connection.style.color = "#22c55e";
-
-    client.subscribe(topicStatus);
-
-    btnOn.disabled = false;
-    btnOff.disabled = false;
-
-  });
-
-  client.on("reconnect", function() {
-
-    connection.textContent = "Reconectando...";
-
-    btnOn.disabled = true;
-    btnOff.disabled = true;
-
-  });
-
-  client.on("offline", function() {
-
-    connection.textContent = "Desconectado";
-    connection.style.color = "orange";
-
-    btnOn.disabled = true;
-    btnOff.disabled = true;
-
-  });
-
-  client.on("error", function(err) {
-
-    console.log(err);
-
-    connection.textContent = "Error de conexión";
-    connection.style.color = "#f87171";
-
-    btnOn.disabled = true;
-    btnOff.disabled = true;
-
-  });
-
-  // ==================================
-  // RECIBIR ESTADO DEL ESP32
-  // ==================================
-
-  client.on("message", function(topic, message) {
-
-    if (topic === topicStatus) {
-
-      const state = message.toString();
-
-      if (state === "ON") {
-
-        status.textContent = "RELÉ ENCENDIDO";
-        status.style.color = "#22c55e";
-
-      }
-
-      else if (state === "OFF") {
-
-        status.textContent = "RELÉ APAGADO";
-        status.style.color = "#f87171";
-
-      }
-
-      else {
-
-        status.textContent = "Estado: " + state;
-
-      }
-
+        return;
     }
 
-  });
+    enteredUsername = username;
+    enteredPassword = password;
+
+    document.getElementById("login").style.display = "none";
+    document.getElementById("dashboard").style.display = "block";
+
+    connectMQTT();
+}
+
+
+// CONECTAR MQTT
+function connectMQTT() {
+
+    document.getElementById("connectionStatus").textContent =
+        "Conectando al servidor...";
+
+    client = mqtt.connect(mqttUrl, {
+        username: mqttUser,
+        password: mqttPassword,
+        clientId: "WEB-" + Math.random().toString(16).substring(2, 10),
+        clean: true,
+        connectTimeout: 10000,
+        reconnectPeriod: 3000
+    });
+
+    client.on("connect", function() {
+
+        document.getElementById("connectionStatus").textContent =
+            "Conectado al servidor MQTT. Esperando sensor...";
+
+        client.subscribe(topicSensor);
+
+    });
+
+    client.on("message", function(topic, message) {
+
+        if (topic !== topicSensor) return;
+
+        try {
+
+            const data = JSON.parse(message.toString());
+
+            if (
+                typeof data.temperature !== "number" ||
+                typeof data.humidity !== "number"
+            ) {
+                return;
+            }
+
+            document.getElementById("temperature").textContent =
+                data.temperature.toFixed(1);
+
+            document.getElementById("humidity").textContent =
+                data.humidity.toFixed(1);
+
+            document.getElementById("connectionStatus").textContent =
+                "Recibiendo datos del sensor";
+
+            document.getElementById("lastUpdate").textContent =
+                "Última actualización: " +
+                new Date().toLocaleTimeString("es-ES");
+
+        } catch (error) {
+
+            console.log("Error leyendo datos:", error);
+
+        }
+
+    });
+
+    client.on("reconnect", function() {
+
+        document.getElementById("connectionStatus").textContent =
+            "Reconectando...";
+
+    });
+
+    client.on("error", function(error) {
+
+        console.log("Error MQTT:", error);
+
+        document.getElementById("connectionStatus").textContent =
+            "Error de conexión MQTT";
+
+    });
+
+    client.on("offline", function() {
+
+        document.getElementById("connectionStatus").textContent =
+            "Sin conexión";
+
+    });
 
 }
 
-// ==================================
-// ENVIAR ORDEN AL ESP32
-// ==================================
 
-function sendCommand(command) {
+// CERRAR SESION
+function logoutUser() {
 
-  if (!client || !client.connected) return;
+    if (client) {
+        client.end(true);
+        client = null;
+    }
 
-  // Enviar usuario + contraseña + orden
-  const authenticatedCommand =
-    enteredUsername + "|" +
-    enteredPassword + "|" +
-    command;
+    enteredUsername = "";
+    enteredPassword = "";
 
-  client.publish(topicCmd, authenticatedCommand, {
+    document.getElementById("username").value = "";
+    document.getElementById("password").value = "";
 
-    qos: 1,
-    retain: false
+    document.getElementById("temperature").textContent = "--.-";
+    document.getElementById("humidity").textContent = "--.-";
 
-  });
+    document.getElementById("login").style.display = "block";
+    document.getElementById("dashboard").style.display = "none";
 
 }
 
