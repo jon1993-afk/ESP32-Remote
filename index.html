@@ -421,15 +421,20 @@ function createChart() {
                     }
                 },
 
+                // EJE TEMPERATURA
                 y: {
                     type: "linear",
                     position: "left",
+                    grace: "15%",
+
                     ticks: {
                         color: "#ff914d"
                     },
+
                     grid: {
                         color: "rgba(255,255,255,0.08)"
                     },
+
                     title: {
                         display: true,
                         text: "°C",
@@ -437,15 +442,20 @@ function createChart() {
                     }
                 },
 
+                // EJE HUMEDAD
                 y1: {
                     type: "linear",
                     position: "right",
+                    grace: "15%",
+
                     ticks: {
                         color: "#38a9ff"
                     },
+
                     grid: {
                         drawOnChartArea: false
                     },
+
                     title: {
                         display: true,
                         text: "%",
@@ -500,7 +510,7 @@ function addMeasurement(temp, hum) {
     temperatures.push(temp);
     humidities.push(hum);
 
-    // Mantener las ultimas 120 mediciones
+    // MANTENER LAS ULTIMAS 120 MEDICIONES
     if (labels.length > 120) {
 
         labels.shift();
