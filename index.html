@@ -1,0 +1,175 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ESP32 Remote</title>
+
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: #101827;
+  color: white;
+  text-align: center;
+  padding: 25px;
+}
+
+.panel {
+  max-width: 400px;
+  margin: 35px auto;
+  padding: 25px;
+  background: #1e293b;
+  border-radius: 18px;
+}
+
+button {
+  width: 45%;
+  padding: 18px 5px;
+  margin: 5px;
+  border: none;
+  border-radius: 10px;
+  font-size: 17px;
+  font-weight: bold;
+  color: white;
+}
+
+.on { background: #16a34a; }
+.off { background: #dc2626; }
+
+button:disabled {
+  opacity: 0.35;
+}
+
+#status {
+  margin: 20px;
+  font-size: 18px;
+}
+
+#connection {
+  color: orange;
+}
+</style>
+</head>
+
+<body>
+
+<h2>ESP32 REMOTE CONTROL</h2>
+
+<div class="panel">
+
+  <h3>Conexión MQTT</h3>
+  <div id="connection">Conectando...</div>
+
+  <hr>
+
+  <h3>RELÉ 1</h3>
+
+  <div id="status">Estado desconocido</div>
+
+  <button class="on" id="btnOn" disabled
+          onclick="sendCommand('ON')">
+    ENCENDER
+  </button>
+
+  <button class="off" id="btnOff" disabled
+          onclick="sendCommand('OFF')">
+    APAGAR
+  </button>
+
+</div>
+
+<script>
+
+// MQTT
+const broker = "wss://broker.freemqtt.com:8084/mqtt";
+
+const topicCmd =
+"prueba/esp32/7f3a9c2d1b84/cmd";
+
+const topicStatus =
+"prueba/esp32/7f3a9c2d1b84/status";
+
+const client = mqtt.connect(broker, {
+  username: "freemqtt",
+  password: "public",
+  clientId: "WEB-" +
+    Math.random().toString(16).substring(2),
+  reconnectPeriod: 3000,
+  connectTimeout: 10000
+});
+
+const connection =
+document.getElementById("connection");
+
+const status =
+document.getElementById("status");
+
+const btnOn =
+document.getElementById("btnOn");
+
+const btnOff =
+document.getElementById("btnOff");
+
+client.on("connect", function() {
+
+  connection.innerText = "Conectado";
+  connection.style.color = "#22c55e";
+
+  client.subscribe(topicStatus);
+
+  btnOn.disabled = false;
+  btnOff.disabled = false;
+});
+
+client.on("reconnect", function() {
+  connection.innerText = "Reconectando...";
+});
+
+client.on("offline", function() {
+  connection.innerText = "Desconectado";
+  connection.style.color = "orange";
+  btnOn.disabled = true;
+  btnOff.disabled = true;
+});
+
+client.on("error", function(error) {
+  console.log(error);
+});
+
+client.on("message", function(topic, message) {
+
+  if (topic === topicStatus) {
+
+    const state = message.toString();
+
+    if (state === "ON") {
+      status.innerText = "RELÉ ENCENDIDO";
+      status.style.color = "#22c55e";
+    }
+    else if (state === "OFF") {
+      status.innerText = "RELÉ APAGADO";
+      status.style.color = "#f87171";
+    }
+    else {
+      status.innerText = "Estado: " + state;
+    }
+  }
+});
+
+function sendCommand(command) {
+
+  if (!client.connected) return;
+
+  client.publish(topicCmd, command, {
+    qos: 1,
+    retain: false
+  });
+}
+
+</script>
+
+</body>
+</html>
