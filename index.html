@@ -5,7 +5,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ESP32 Remote</title>
-
 <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
 
 <style>
@@ -16,7 +15,6 @@ body {
   text-align: center;
   padding: 25px;
 }
-
 .panel {
   max-width: 400px;
   margin: 35px auto;
@@ -24,7 +22,15 @@ body {
   background: #1e293b;
   border-radius: 18px;
 }
-
+input {
+  box-sizing: border-box;
+  width: 90%;
+  padding: 13px;
+  margin: 8px 0;
+  border: 1px solid #475569;
+  border-radius: 8px;
+  font-size: 16px;
+}
 button {
   width: 45%;
   padding: 18px 5px;
@@ -34,142 +40,168 @@ button {
   font-size: 17px;
   font-weight: bold;
   color: white;
+  cursor: pointer;
 }
-
+.login-button { width: 90%; background: #2563eb; }
+.logout-button { width: auto; padding: 10px 16px; background: #475569; font-size: 14px; }
 .on { background: #16a34a; }
 .off { background: #dc2626; }
-
-button:disabled {
-  opacity: 0.35;
-}
-
-#status {
-  margin: 20px;
-  font-size: 18px;
-}
-
-#connection {
-  color: orange;
-}
+button:disabled { opacity: 0.35; cursor: not-allowed; }
+#status { margin: 20px; font-size: 18px; }
+#connection { color: orange; }
+#error { color: #f87171; min-height: 22px; }
+.hidden { display: none; }
 </style>
 </head>
 
 <body>
-
 <h2>ESP32 REMOTE CONTROL</h2>
 
-<div class="panel">
+<div class="panel" id="loginPanel">
+  <h3>Iniciar sesión</h3>
+  <form id="loginForm">
+    <input id="username" type="text" placeholder="Usuario"
+           autocomplete="username" required>
+    <input id="password" type="password" placeholder="Contraseña"
+           autocomplete="current-password" required>
+    <button class="login-button" type="submit">ENTRAR</button>
+  </form>
+  <div id="error"></div>
+</div>
 
+<div class="panel hidden" id="controlPanel">
+  <button class="logout-button" id="logoutButton">CERRAR SESIÓN</button>
   <h3>Conexión MQTT</h3>
   <div id="connection">Conectando...</div>
-
   <hr>
-
   <h3>RELÉ 1</h3>
-
   <div id="status">Estado desconocido</div>
-
-  <button class="on" id="btnOn" disabled
-          onclick="sendCommand('ON')">
-    ENCENDER
-  </button>
-
-  <button class="off" id="btnOff" disabled
-          onclick="sendCommand('OFF')">
-    APAGAR
-  </button>
-
+  <button class="on" id="btnOn" disabled onclick="sendCommand('ON')">ENCENDER</button>
+  <button class="off" id="btnOff" disabled onclick="sendCommand('OFF')">APAGAR</button>
 </div>
 
 <script>
+// ACCESO BASICO
+const VALID_USERNAME = "Admin";
+const VALID_PASSWORD = "Esp32";
 
 // MQTT
 const broker = "wss://broker.freemqtt.com:8084/mqtt";
+const topicCmd = "prueba/esp32/7f3a9c2d1b84/cmd";
+const topicStatus = "prueba/esp32/7f3a9c2d1b84/status";
 
-const topicCmd =
-"prueba/esp32/7f3a9c2d1b84/cmd";
+let client = null;
 
-const topicStatus =
-"prueba/esp32/7f3a9c2d1b84/status";
+const loginPanel = document.getElementById("loginPanel");
+const controlPanel = document.getElementById("controlPanel");
+const loginForm = document.getElementById("loginForm");
+const error = document.getElementById("error");
+const connection = document.getElementById("connection");
+const status = document.getElementById("status");
+const btnOn = document.getElementById("btnOn");
+const btnOff = document.getElementById("btnOff");
 
-const client = mqtt.connect(broker, {
-  username: "freemqtt",
-  password: "public",
-  clientId: "WEB-" +
-    Math.random().toString(16).substring(2),
-  reconnectPeriod: 3000,
-  connectTimeout: 10000
-});
+loginForm.addEventListener("submit", function(event) {
+  event.preventDefault();
 
-const connection =
-document.getElementById("connection");
+  const username = document.getElementById("username").value;
+  const password = document.getElementById("password").value;
 
-const status =
-document.getElementById("status");
-
-const btnOn =
-document.getElementById("btnOn");
-
-const btnOff =
-document.getElementById("btnOff");
-
-client.on("connect", function() {
-
-  connection.innerText = "Conectado";
-  connection.style.color = "#22c55e";
-
-  client.subscribe(topicStatus);
-
-  btnOn.disabled = false;
-  btnOff.disabled = false;
-});
-
-client.on("reconnect", function() {
-  connection.innerText = "Reconectando...";
-});
-
-client.on("offline", function() {
-  connection.innerText = "Desconectado";
-  connection.style.color = "orange";
-  btnOn.disabled = true;
-  btnOff.disabled = true;
-});
-
-client.on("error", function(error) {
-  console.log(error);
-});
-
-client.on("message", function(topic, message) {
-
-  if (topic === topicStatus) {
-
-    const state = message.toString();
-
-    if (state === "ON") {
-      status.innerText = "RELÉ ENCENDIDO";
-      status.style.color = "#22c55e";
-    }
-    else if (state === "OFF") {
-      status.innerText = "RELÉ APAGADO";
-      status.style.color = "#f87171";
-    }
-    else {
-      status.innerText = "Estado: " + state;
-    }
+  if (username === VALID_USERNAME && password === VALID_PASSWORD) {
+    error.textContent = "";
+    loginPanel.classList.add("hidden");
+    controlPanel.classList.remove("hidden");
+    connectMQTT();
+  } else {
+    error.textContent = "Usuario o contraseña incorrectos";
+    document.getElementById("password").value = "";
   }
 });
 
-function sendCommand(command) {
+document.getElementById("logoutButton").addEventListener("click", function() {
+  if (client) {
+    client.end(true);
+    client = null;
+  }
 
-  if (!client.connected) return;
+  btnOn.disabled = true;
+  btnOff.disabled = true;
+  connection.textContent = "Desconectado";
+  connection.style.color = "orange";
+  status.textContent = "Estado desconocido";
+
+  controlPanel.classList.add("hidden");
+  loginPanel.classList.remove("hidden");
+  loginForm.reset();
+  error.textContent = "";
+});
+
+function connectMQTT() {
+  connection.textContent = "Conectando...";
+  connection.style.color = "orange";
+
+  client = mqtt.connect(broker, {
+    username: "freemqtt",
+    password: "public",
+    clientId: "WEB-" + Math.random().toString(16).substring(2),
+    reconnectPeriod: 3000,
+    connectTimeout: 10000
+  });
+
+  client.on("connect", function() {
+    connection.textContent = "Conectado";
+    connection.style.color = "#22c55e";
+    client.subscribe(topicStatus);
+    btnOn.disabled = false;
+    btnOff.disabled = false;
+  });
+
+  client.on("reconnect", function() {
+    connection.textContent = "Reconectando...";
+    btnOn.disabled = true;
+    btnOff.disabled = true;
+  });
+
+  client.on("offline", function() {
+    connection.textContent = "Desconectado";
+    connection.style.color = "orange";
+    btnOn.disabled = true;
+    btnOff.disabled = true;
+  });
+
+  client.on("error", function(err) {
+    console.log(err);
+    connection.textContent = "Error de conexión";
+    connection.style.color = "#f87171";
+    btnOn.disabled = true;
+    btnOff.disabled = true;
+  });
+
+  client.on("message", function(topic, message) {
+    if (topic === topicStatus) {
+      const state = message.toString();
+
+      if (state === "ON") {
+        status.textContent = "RELÉ ENCENDIDO";
+        status.style.color = "#22c55e";
+      } else if (state === "OFF") {
+        status.textContent = "RELÉ APAGADO";
+        status.style.color = "#f87171";
+      } else {
+        status.textContent = "Estado: " + state;
+      }
+    }
+  });
+}
+
+function sendCommand(command) {
+  if (!client || !client.connected) return;
 
   client.publish(topicCmd, command, {
     qos: 1,
     retain: false
   });
 }
-
 </script>
-
 </body>
 </html>
